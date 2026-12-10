@@ -26,11 +26,23 @@ Two rules:
 * **A scoped client never leaves its allowlist** (#110). With
   ``allowed_instances`` set, a request outside :func:`in_scope` raises
   :class:`DestinationOutOfScope` before anything is sent.
+
+HTTP Digest authentication (``auth_type: digest``) needs one more guard.
+``requests.auth.HTTPDigestAuth`` answers a 401 challenge by resending
+the request through ``response.connection.send()`` -- the transport
+adapter, not the session -- so that retry never passes through
+:meth:`ScopedSession.send` and its header stripping. A foreign origin
+that answered 401 with a Digest challenge would get a response computed
+from the caller's password, which can be attacked offline.
+:class:`ScopedDigestAuth` therefore applies the same origin rule itself:
+it signs and answers challenges only for the client's own origin.
 """
 
 from urllib.parse import unquote, urlsplit
 
 import requests
+from requests.auth import HTTPDigestAuth
+from requests.sessions import SessionRedirectMixin
 
 # Trac's own dispatcher needs one hop (`/intertrac/wiki%3AX` ->
 # `/wiki/X`); five is generous, and it bounds a redirect loop.
@@ -189,3 +201,61 @@ class ScopedSession(requests.Session):
         if self.should_strip_auth(self.own_url, request.url):
             request.headers.pop("Authorization", None)
         return super().send(request, **kwargs)
+
+
+# ``should_strip_auth`` uses nothing from the session it is called on;
+# a bare mixin instance lets ScopedDigestAuth apply the exact same rule.
+_ORIGIN_RULE = SessionRedirectMixin()
+
+
+class ScopedDigestAuth(HTTPDigestAuth):
+    """``HTTPDigestAuth`` that authenticates only to one origin.
+
+    See the module docstring: the stock class answers a Digest challenge
+    from any host, through a resend that bypasses
+    :meth:`ScopedSession.send`. This one leaves a request to another
+    origin, and that origin's 401, untouched, so the request goes out
+    and comes back anonymously, exactly as Basic credentials do under
+    the session's own rule.
+
+    Args:
+        username: Trac username.
+        password: Trac password.
+        own_url: The client's ``trac_url``; only its origin is answered.
+    """
+
+    def __init__(self, username: str, password: str, own_url: str):
+        super().__init__(username, password)
+        # Prepared, like ScopedSession.own_url, so an IDN host compares
+        # equal to its own (punycoded) requests.
+        self.own_url: str = (
+            requests.Request("GET", own_url).prepare().url or own_url
+        )
+
+    def _same_origin(self, url: str | None) -> bool:
+        return url is not None and not _ORIGIN_RULE.should_strip_auth(
+            self.own_url, url
+        )
+
+    def __call__(self, r):
+        if not self._same_origin(r.url):
+            return r
+        return super().__call__(r)
+
+    def handle_401(self, r, **kwargs):
+        # The hook rides along on every redirect hop of a signed
+        # request, so a hop to another origin reaches it too.
+        if not self._same_origin(r.request.url):
+            return r
+        return super().handle_401(r, **kwargs)
+
+
+def session_auth(config, own_url: str):
+    """The ``requests`` auth for ``config``'s username/password:
+    a Basic ``(username, password)`` tuple, or :class:`ScopedDigestAuth`
+    bound to ``own_url`` when ``config.auth_type`` is ``"digest"``."""
+    if config.auth_type == "digest":
+        return ScopedDigestAuth(
+            config.username, config.password, own_url
+        )
+    return (config.username, config.password)

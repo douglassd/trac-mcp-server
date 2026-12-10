@@ -10,19 +10,21 @@ from urllib.parse import urljoin
 
 import requests
 from lxml import html
+from requests.auth import AuthBase
 
 logger = logging.getLogger(__name__)
 
 
 def scrape_about_page(
-    base_url: str, auth_tuple: tuple[str, str]
+    base_url: str, auth_tuple: tuple[str, str] | AuthBase
 ) -> dict[str, Any]:
     """
     Scrape Trac /about page to extract version and plugin information.
 
     Args:
         base_url: Trac base URL (e.g., "https://trac.example.com")
-        auth_tuple: (username, password) for HTTP Basic authentication
+        auth_tuple: (username, password) for HTTP Basic authentication,
+            or a ``requests`` auth object (e.g. Digest)
 
     Returns:
         Dict with keys:
@@ -36,7 +38,7 @@ def scrape_about_page(
         # Construct /about URL
         about_url = f"{base_url.rstrip('/')}/about"
 
-        # Make request with Basic auth
+        # Make request with Basic (or Digest) auth
         response = requests.get(about_url, auth=auth_tuple, timeout=10)
         response.raise_for_status()
 

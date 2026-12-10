@@ -193,8 +193,10 @@ class CapabilityDetector:
 
         try:
             # Scrape /about page for version and plugin info
-            auth_tuple = (self.config.username, self.config.password)
-            result = scrape_about_page(self.config.trac_url, auth_tuple)
+            from ..core.scope import session_auth
+
+            auth = session_auth(self.config, self.config.trac_url)
+            result = scrape_about_page(self.config.trac_url, auth)
 
             if result:
                 logger.debug(

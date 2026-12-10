@@ -79,6 +79,20 @@ class TracConfig(BaseModel):
             "for the shared daemon; leave on."
         ),
     )
+    auth_type: Literal["basic", "digest"] = Field(
+        default="basic",
+        description=(
+            "HTTP authentication scheme for username/password: 'basic' "
+            "or 'digest' (e.g. Apache mod_auth_digest)"
+        ),
+    )
+
+    @field_validator("auth_type", mode="before")
+    @classmethod
+    def _auth_type_case_insensitive(cls, value: Any) -> Any:
+        return (
+            value.strip().lower() if isinstance(value, str) else value
+        )
 
     model_config = {"frozen": True}
 
@@ -372,6 +386,7 @@ def to_legacy_config(
         insecure=overrides.get("insecure", False)
         or unified.trac.insecure,
         debug=overrides.get("debug", False) or unified.trac.debug,
+        auth_type=unified.trac.auth_type,
         max_parallel_requests=unified.trac.max_parallel_requests,
         max_batch_size=unified.trac.max_batch_size,
         rpc_timeout=unified.trac.rpc_timeout,

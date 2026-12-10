@@ -29,6 +29,7 @@ trac:
   username: admin
   password: secret
   insecure: false
+  auth_type: basic       # or digest (HTTP Digest, e.g. Apache mod_auth_digest)
   debug: false
   max_parallel_requests: 5
   max_batch_size: 500
@@ -138,6 +139,7 @@ Environment variables override config file values. They are always checked, even
 | `TRAC_USERNAME` | Yes | -- | Trac username for XML-RPC authentication |
 | `TRAC_PASSWORD` | Yes | -- | Trac password for XML-RPC authentication |
 | `TRAC_INSECURE` | No | `false` | Skip SSL certificate verification (development only) |
+| `TRAC_AUTH_TYPE` | No | `basic` | HTTP authentication scheme for `TRAC_USERNAME`/`TRAC_PASSWORD` (YAML `trac.auth_type`): `basic` or `digest`, case-insensitive; any other value stops startup. Applies to every instance and identity; OIDC bearer tokens are unaffected. Digest credentials, like Basic ones, are only ever sent to the instance's own origin |
 | `TRAC_DEBUG` | No | `false` | Enable debug logging |
 | `TRAC_MAX_PARALLEL_REQUESTS` | No | `5` | Maximum parallel XML-RPC requests to Trac |
 | `TRAC_MAX_BATCH_SIZE` | No | `500` | Maximum items per batch ticket operation (1-10000) |
