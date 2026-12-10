@@ -24,7 +24,7 @@ from .faults import (
     is_missing_method_fault,
     unwrap_tracrpc_fault,
 )
-from .scope import ScopedSession, scope_for
+from .scope import ScopedSession, scope_for, session_auth
 from .wiki_search import BM25, Section, search_pages, split_sections
 
 logger = logging.getLogger(__name__)
@@ -619,7 +619,10 @@ class TracClient:
                 f"Bearer {self.config.bearer_token}"
             )
         else:
-            session.auth = (self.config.username, self.config.password)
+            # Basic, or Digest (ScopedDigestAuth) when auth_type says so.
+            session.auth = session_auth(
+                self.config, self.config.trac_url
+            )
         session.verify = not self.config.insecure
 
         # Keep pooled connections alive at the TCP level. Without this a

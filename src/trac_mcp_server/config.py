@@ -11,6 +11,9 @@ Environment variables:
     TRAC_USERNAME: Trac username (required, unless an OIDC RPC URL is set)
     TRAC_PASSWORD: Trac password (required, unless an OIDC RPC URL is set)
     TRAC_INSECURE: Skip SSL verification (optional, default: false)
+    TRAC_AUTH_TYPE: HTTP authentication scheme for TRAC_USERNAME/
+        TRAC_PASSWORD, ``basic`` or ``digest`` (optional, default: basic).
+        Applies to every instance; OIDC bearer tokens are unaffected
     TRAC_MAX_PARALLEL_REQUESTS: Max concurrent XML-RPC calls to Trac per
         server process, shared by all instances and callers; a call waits for
         a slot before it starts and keeps it until its request ends. Link
@@ -47,7 +50,7 @@ import ipaddress
 import logging
 import os
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 from urllib.parse import urlparse
 
 from .link_rewrites import LinkRewrites, parse_env
@@ -57,6 +60,9 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+AuthType = Literal["basic", "digest"]
+AUTH_TYPES: tuple[AuthType, ...] = ("basic", "digest")
+
 
 @dataclass
 class Config:
@@ -65,6 +71,10 @@ class Config:
     password: str
     insecure: bool = False
     debug: bool = False
+    # How username/password reach Trac: HTTP Basic, or HTTP Digest for a
+    # Trac behind e.g. Apache mod_auth_digest. Inherited by every
+    # synthesized instance Config (dataclasses.replace in instances.py).
+    auth_type: AuthType = "basic"
     max_parallel_requests: int = 5
     max_batch_size: int = 500
     rpc_timeout: int = 60
@@ -136,6 +146,12 @@ def validate_config(config: Config) -> None:
             raise ValueError(
                 "Trac password cannot be empty. Set TRAC_PASSWORD environment variable."
             )
+
+    if config.auth_type not in AUTH_TYPES:
+        raise ValueError(
+            f"Invalid auth type '{config.auth_type}': must be one of "
+            f"{', '.join(AUTH_TYPES)}."
+        )
 
     if config.insecure:
         logger.warning(
@@ -529,6 +545,19 @@ def load_config(
         else:
             final_debug = bool(fb.get("debug", False))
 
+    # --- Enum fields: env > YAML > default ---
+
+    auth_type_raw = os.getenv("TRAC_AUTH_TYPE")
+    if auth_type_raw is not None:
+        final_auth_type = auth_type_raw.strip().lower()
+        if final_auth_type not in AUTH_TYPES:
+            raise ValueError(
+                f"Invalid TRAC_AUTH_TYPE '{auth_type_raw}': must be one of "
+                f"{', '.join(AUTH_TYPES)}"
+            )
+    else:
+        final_auth_type = fb.get("auth_type", "basic")
+
     # --- Numeric fields: env > YAML > default ---
     # (No CLI args for numeric fields currently)
 
@@ -634,6 +663,7 @@ def load_config(
         password=trac_password,
         insecure=final_insecure,
         debug=final_debug,
+        auth_type=final_auth_type,
         max_parallel_requests=final_max_parallel,
         max_batch_size=final_max_batch,
         rpc_timeout=final_rpc_timeout,

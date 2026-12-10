@@ -29,6 +29,7 @@ trac:
   username: admin
   password: secret
   insecure: false
+  auth_type: basic       # or digest (HTTP Digest, e.g. Apache mod_auth_digest)
   debug: false
   max_parallel_requests: 5
   max_batch_size: 500
@@ -139,6 +140,7 @@ Environment variables override config file values. They are always checked, even
 | `TRAC_USERNAME` | Yes, unless `TRAC_MCP_OIDC_RPC_URL` is set | -- | Trac username for XML-RPC authentication |
 | `TRAC_PASSWORD` | Yes, unless `TRAC_MCP_OIDC_RPC_URL` is set | -- | Trac password for XML-RPC authentication |
 | `TRAC_INSECURE` | No | `false` | Skip SSL certificate verification (development only) |
+| `TRAC_AUTH_TYPE` | No | `basic` | HTTP authentication scheme for `TRAC_USERNAME`/`TRAC_PASSWORD` (YAML `trac.auth_type`): `basic` or `digest`, case-insensitive; any other value stops startup. Applies to every instance and identity; OIDC bearer tokens are unaffected. Digest credentials, like Basic ones, are only ever sent to the instance's own origin |
 | `TRAC_DEBUG` | No | `false` | Enable debug logging (YAML `trac.debug`): the level is DEBUG, and beats `LOG_LEVEL` when it is the environment variable that is true. See [Logging](#logging) |
 | `LOG_LEVEL` | No | `WARNING` (stdio) / `INFO` (http) | Log level: `DEBUG`, `INFO`, `WARNING` (`WARN`), `ERROR` or `CRITICAL` (`FATAL`), any case; a blank value counts as unset. Overrides YAML `logging.level` and `trac.debug`. An unknown name stops startup naming the variable. See [Logging](#logging) |
 | `TRAC_MAX_PARALLEL_REQUESTS` | No | `5` | Max concurrent XML-RPC calls to Trac per server process, shared by all instances and callers (one unreachable instance can hold slots others wait for). A call waits for a slot before it starts, one cancelled or timed out while waiting sends nothing, and one that times out while running keeps its slot until its request ends. The write gate's link probes and the live-preview page fetch are not counted; `ticket_render_check`'s ticket-page fetch runs together with that tool's RPCs and is counted; `ping` is not counted, so a full queue never reads as Trac being down. A batch occupies at most N slots (queue places) at a time, so single calls from other callers interleave. Waiting for a slot has no time limit, so a write queues until one is free; a client that times out and retries without cancelling the first call can therefore post twice. On Python 3.10 the wait is not strictly first-come-first-served, so an old waiter can occasionally be passed by a newer call (production runs 3.12); and because the limit is one per process, a stalled instance can hold every slot, so calls to healthy instances queue behind it |

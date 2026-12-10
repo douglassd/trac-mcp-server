@@ -213,13 +213,14 @@ _STARTER_CONFIG = """\
 # https://github.com/your-org/trac-mcp-server
 #
 # Trac connection settings can also be set via environment variables:
-#   TRAC_URL, TRAC_USERNAME, TRAC_PASSWORD, TRAC_INSECURE
+#   TRAC_URL, TRAC_USERNAME, TRAC_PASSWORD, TRAC_INSECURE, TRAC_AUTH_TYPE
 #
 # trac:
 #   url: https://trac.example.com
 #   username: admin
 #   password: secret
 #   insecure: false
+#   auth_type: basic   # or digest
 #   max_parallel_requests: 5
 #
 # logging:
